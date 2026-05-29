@@ -1,0 +1,201 @@
+// Travel Planner — normalized relational schema (3NF)
+// Tables: users, trips, expenses, destinations, activities, itineraries, hotels, transportations
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TripStatus {
+  PLANNED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum ExpenseCategory {
+  FOOD
+  TRANSPORT
+  ACCOMMODATION
+  ACTIVITIES
+  SHOPPING
+  OTHER
+}
+
+enum TransportType {
+  FLIGHT
+  TRAIN
+  BUS
+  CAR
+  FERRY
+  OTHER
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  image     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  trips    Trip[]
+  expenses Expense[]
+
+  @@map("users")
+}
+
+model Trip {
+  id              String     @id @default(cuid())
+  userId          String     @map("user_id")
+  title           String
+  description     String?
+  startDate       DateTime   @map("start_date")
+  endDate         DateTime   @map("end_date")
+  budget          Decimal    @db.Decimal(12, 2)
+  totalExpense    Decimal    @default(0) @map("total_expense") @db.Decimal(12, 2)
+  remainingBudget Decimal    @default(0) @map("remaining_budget") @db.Decimal(12, 2)
+  status          TripStatus @default(PLANNED)
+  coverImage      String?    @map("cover_image")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  destinations    Destination[]
+  expenses        Expense[]
+  activities      Activity[]
+  itineraries     Itinerary[]
+  hotels          Hotel[]
+  transportations Transportation[]
+
+  @@index([userId])
+  @@index([title])
+  @@index([status])
+  @@index([startDate])
+  @@map("trips")
+}
+
+model Destination {
+  id           String    @id @default(cuid())
+  tripId       String    @map("trip_id")
+  name         String
+  country      String
+  city         String
+  description  String?
+  arrivalDate  DateTime? @map("arrival_date")
+  departureDate DateTime? @map("departure_date")
+  orderIndex   Int       @default(0) @map("order_index")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  trip       Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  activities Activity[]
+  hotels     Hotel[]
+
+  @@index([tripId])
+  @@index([name])
+  @@index([country, city])
+  @@map("destinations")
+}
+
+model Activity {
+  id            String    @id @default(cuid())
+  tripId        String    @map("trip_id")
+  destinationId String?   @map("destination_id")
+  itineraryId   String?   @map("itinerary_id")
+  title         String
+  description   String?
+  scheduledAt   DateTime  @map("scheduled_at")
+  durationMins  Int?      @map("duration_mins")
+  cost          Decimal   @default(0) @db.Decimal(12, 2)
+  location      String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  trip        Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  destination Destination? @relation(fields: [destinationId], references: [id], onDelete: SetNull)
+  itinerary   Itinerary?   @relation(fields: [itineraryId], references: [id], onDelete: SetNull)
+
+  @@index([tripId])
+  @@index([destinationId])
+  @@index([scheduledAt])
+  @@map("activities")
+}
+
+model Itinerary {
+  id        String   @id @default(cuid())
+  tripId    String   @map("trip_id")
+  dayNumber Int      @map("day_number")
+  date      DateTime
+  title     String
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  trip       Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@unique([tripId, dayNumber])
+  @@index([tripId])
+  @@index([date])
+  @@map("itineraries")
+}
+
+model Expense {
+  id          String          @id @default(cuid())
+  tripId      String          @map("trip_id")
+  userId      String          @map("user_id")
+  category    ExpenseCategory
+  amount      Decimal         @db.Decimal(12, 2)
+  description String?
+  expenseDate DateTime        @default(now()) @map("expense_date")
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tripId])
+  @@index([userId])
+  @@index([category])
+  @@index([expenseDate])
+  @@map("expenses")
+}
+
+model Hotel {
+  id            String    @id @default(cuid())
+  tripId        String    @map("trip_id")
+  destinationId String?   @map("destination_id")
+  name          String
+  address       String?
+  checkIn       DateTime  @map("check_in")
+  checkOut      DateTime  @map("check_out")
+  cost          Decimal   @default(0) @db.Decimal(12, 2)
+  rating        Float?
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  trip        Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  destination Destination? @relation(fields: [destinationId], references: [id], onDelete: SetNull)
+
+  @@index([tripId])
+  @@map("hotels")
+}
+
+model Transportation {
+  id          String        @id @default(cuid())
+  tripId      String        @map("trip_id")
+  type        TransportType
+  fromPlace   String        @map("from_place")
+  toPlace     String        @map("to_place")
+  departureAt DateTime      @map("departure_at")
+  arrivalAt   DateTime?     @map("arrival_at")
+  cost        Decimal       @default(0) @db.Decimal(12, 2)
+  reference   String?
+  createdAt   DateTime      @default(now()) @map("created_at")
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@index([tripId])
+  @@map("transportations")
+}
